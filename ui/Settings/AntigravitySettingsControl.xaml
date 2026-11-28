@@ -11,7 +11,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -47,21 +46,6 @@
                   IsChecked="{Binding PendingAppSettings.UseAntigravityGemini, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
         <TextBlock Grid.Row="2"
-                   Grid.Column="0"
-                   Margin="0,16,0,0"
-                   Text="Gemini Frontier 사용"
-                   Foreground="#FFE8E8E8"
-                   FontSize="13"
-                   VerticalAlignment="Center" />
-
-        <CheckBox Grid.Row="2"
-                  Grid.Column="1"
-                  Margin="0,16,0,0"
-                  HorizontalAlignment="Left"
-                  VerticalAlignment="Center"
-                  IsChecked="{Binding PendingAppSettings.UseAntigravityFrontier, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-
-        <TextBlock Grid.Row="3"
                    Grid.ColumnSpan="2"
                    Margin="0,16,0,0"
                    Text="실행 중인 Antigravity의 로컬 language server에서 할당량을 조회합니다."

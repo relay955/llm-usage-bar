@@ -15,8 +15,7 @@ namespace LLMUsageBar.Provider;
 
 public enum AntigravityModelGroup {
     ClaudeGpt,
-    Gemini,
-    GeminiFrontier
+    Gemini
 }
 
 /// <summary>
@@ -36,11 +35,10 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
     public string Name => modelGroup switch {
         AntigravityModelGroup.ClaudeGpt => "Antigravity Claude/GPT",
         AntigravityModelGroup.Gemini => "Antigravity Gemini",
-        AntigravityModelGroup.GeminiFrontier => "Antigravity Gemini Frontier",
         _ => throw new ArgumentOutOfRangeException(nameof(modelGroup))
     };
     public string QuotaUrl => "https://antigravity.google/settings";
-    public bool HasShortQuota => modelGroup != AntigravityModelGroup.GeminiFrontier;
+    public bool HasShortQuota => true;
     public bool HasLongQuota => true;
     public string ShortQuotaLabel => "hourly";
     public string LongQuotaLabel => "weekly";
@@ -57,9 +55,9 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
 
         Exception? lastException = null;
         foreach (AntigravityProcess process in processes) {
-            foreach (int port in GetListeningPorts(process.ProcessId)) {
+            foreach (ServerEndpoint endpoint in GetCandidateEndpoints(process)) {
                 try {
-                    AntigravityQuota? quota = await TryReadQuotaAsync(port, process.CsrfToken);
+                    AntigravityQuota? quota = await TryReadQuotaAsync(endpoint.Scheme, endpoint.Port, process.CsrfToken);
                     if (quota is not null) {
                         return quota;
                     }
@@ -81,9 +79,10 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
     }
 
     /// <summary>
-    /// 실행 중인 Antigravity language server 프로세스의 ID와 CSRF 토큰을 찾습니다.
+    /// 실행 중인 Antigravity language server 프로세스의 ID, daemon 포트 정보, CSRF 토큰을 찾습니다.
     /// </summary>
     static IReadOnlyList<AntigravityProcess> FindAntigravityProcesses() {
+        Dictionary<int, DaemonInfo> daemonInfos = LoadDaemonInfos();
         var result = new List<AntigravityProcess>();
         foreach (Process process in Process.GetProcesses()) {
             using (process) {
@@ -100,23 +99,92 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
                     continue;
                 }
 
+                daemonInfos.TryGetValue(process.Id, out DaemonInfo? daemonInfo);
                 string commandLine = ReadProcessCommandLine(process.Id);
-                if (!commandLine.Contains("antigravity", StringComparison.OrdinalIgnoreCase)) {
+                if (daemonInfo is null && !commandLine.Contains("antigravity", StringComparison.OrdinalIgnoreCase)) {
                     continue;
                 }
 
-                Match tokenMatch = CsrfTokenRegex().Match(commandLine);
-                string csrfToken = tokenMatch.Success
-                    ? tokenMatch.Groups["quoted"].Success
-                        ? tokenMatch.Groups["quoted"].Value
-                        : tokenMatch.Groups["plain"].Value
-                    : "";
+                string csrfToken = daemonInfo?.CsrfToken ?? "";
+                if (string.IsNullOrWhiteSpace(csrfToken)) {
+                    Match tokenMatch = CsrfTokenRegex().Match(commandLine);
+                    csrfToken = tokenMatch.Success
+                        ? tokenMatch.Groups["quoted"].Success
+                            ? tokenMatch.Groups["quoted"].Value
+                            : tokenMatch.Groups["plain"].Value
+                        : "";
+                }
 
-                result.Add(new AntigravityProcess(process.Id, csrfToken));
+                result.Add(new AntigravityProcess(process.Id, csrfToken, daemonInfo?.HttpsPort ?? 0, daemonInfo?.HttpPort ?? 0));
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// ~/.gemini/antigravity/daemon 디렉터리의 JSON 파일에서 PID별 포트와 CSRF 토큰을 읽습니다.
+    /// </summary>
+    static Dictionary<int, DaemonInfo> LoadDaemonInfos() {
+        var infos = new Dictionary<int, DaemonInfo>();
+        string daemonDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".gemini",
+            "antigravity",
+            "daemon");
+        if (!Directory.Exists(daemonDir)) {
+            return infos;
+        }
+
+        foreach (string filePath in Directory.EnumerateFiles(daemonDir, "*.json")) {
+            try {
+                using FileStream stream = File.OpenRead(filePath);
+                using JsonDocument document = JsonDocument.Parse(stream);
+                JsonElement root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) {
+                    continue;
+                }
+
+                int pid = ReadInt(root, "pid");
+                if (pid <= 0) {
+                    continue;
+                }
+
+                int httpsPort = ReadInt(root, "httpsPort");
+                int httpPort = ReadInt(root, "httpPort");
+                string csrfToken = ReadFirstString(root, "csrfToken", "csrf_token");
+                infos[pid] = new DaemonInfo(pid, httpsPort, httpPort, csrfToken);
+            }
+            catch {
+                // 손상되었거나 사용 중인 daemon 파일은 무시합니다.
+            }
+        }
+
+        return infos;
+    }
+
+    /// <summary>
+    /// daemon 정보의 포트를 우선 시도하고, 없으면 프로세스가 수신 대기 중인 TCP 포트를 탐색합니다.
+    /// </summary>
+    static IEnumerable<ServerEndpoint> GetCandidateEndpoints(AntigravityProcess process) {
+        var seen = new HashSet<(string Scheme, int Port)>();
+        if (process.HttpsPort > 0 && seen.Add(("https", process.HttpsPort))) {
+            yield return new ServerEndpoint("https", process.HttpsPort);
+        }
+
+        if (process.HttpPort > 0 && seen.Add(("http", process.HttpPort))) {
+            yield return new ServerEndpoint("http", process.HttpPort);
+        }
+
+        foreach (int port in GetListeningPorts(process.ProcessId)) {
+            if (seen.Add(("https", port))) {
+                yield return new ServerEndpoint("https", port);
+            }
+
+            if (seen.Add(("http", port))) {
+                yield return new ServerEndpoint("http", port);
+            }
+        }
     }
 
     /// <summary>
@@ -202,7 +270,7 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
     /// <summary>
     /// 로컬 서버의 quota 엔드포인트를 순서대로 호출하고 해석 가능한 첫 응답을 반환합니다.
     /// </summary>
-    async Task<AntigravityQuota?> TryReadQuotaAsync(int port, string csrfToken) {
+    async Task<AntigravityQuota?> TryReadQuotaAsync(string scheme, int port, string csrfToken) {
         using var handler = new HttpClientHandler {
             ServerCertificateCustomValidationCallback = (request, _, _, _) =>
                 request.RequestUri?.IsLoopback == true
@@ -214,7 +282,7 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
         foreach (string method in QuotaMethods) {
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
-                $"https://127.0.0.1:{port}/{ServicePath}/{method}");
+                $"{scheme}://127.0.0.1:{port}/{ServicePath}/{method}");
             request.Headers.TryAddWithoutValidation("Connect-Protocol-Version", "1");
             if (!string.IsNullOrWhiteSpace(csrfToken)) {
                 request.Headers.TryAddWithoutValidation("X-Codeium-Csrf-Token", csrfToken);
@@ -239,23 +307,23 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
 
     /// <summary>
     /// 선택한 모델 그룹의 가장 제한적인 잔여 비율과 초기화 시각을 창별로 선택합니다.
-    /// Frontier는 주간 창만 표시하며 일반 Gemini 및 Claude/GPT는 5시간과 주간 창을 표시합니다.
+    /// Gemini 및 Claude/GPT 모두 5시간과 주간 창을 표시합니다.
     /// </summary>
     AntigravityQuota? ParseQuota(JsonElement root) {
         var hourlyWindows = new List<QuotaWindow>();
         var weeklyWindows = new List<QuotaWindow>();
         CollectQuotaWindows(root, "", false, hourlyWindows, weeklyWindows);
 
-        if ((HasShortQuota && hourlyWindows.Count == 0) || weeklyWindows.Count == 0) {
+        if (hourlyWindows.Count == 0 || weeklyWindows.Count == 0) {
             return null;
         }
 
-        QuotaWindow? hourly = hourlyWindows.OrderBy(window => window.Fraction).ThenByDescending(window => window.ResetAt).FirstOrDefault();
+        QuotaWindow hourly = hourlyWindows.OrderBy(window => window.Fraction).ThenByDescending(window => window.ResetAt).First();
         QuotaWindow weekly = weeklyWindows.OrderBy(window => window.Fraction).ThenByDescending(window => window.ResetAt).First();
         return new AntigravityQuota {
-            Short = hourly is null ? 0 : Math.Clamp(hourly.Fraction * 100, 0, 100),
+            Short = Math.Clamp(hourly.Fraction * 100, 0, 100),
             Long = Math.Clamp(weekly.Fraction * 100, 0, 100),
-            ShortResetAt = HasShortQuota ? hourly?.ResetAt : null,
+            ShortResetAt = hourly.ResetAt,
             LongResetAt = weekly.ResetAt
         };
     }
@@ -342,14 +410,9 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
     }
 
     /// <summary>
-    /// 버킷 식별자 또는 모델 이름으로 Frontier를 먼저 구분하여 일반 Gemini와 섞이지 않도록 합니다.
+    /// 버킷 식별자 또는 모델 이름으로 선택한 모델 그룹(Claude/GPT 또는 Gemini)에 해당하는지 판정합니다.
     /// </summary>
     bool MatchesModelGroup(string identifier) {
-        if (identifier.Contains("argon", StringComparison.OrdinalIgnoreCase)
-            || identifier.Contains("frontier", StringComparison.OrdinalIgnoreCase)) {
-            return modelGroup == AntigravityModelGroup.GeminiFrontier;
-        }
-
         if (identifier.StartsWith("3p-", StringComparison.OrdinalIgnoreCase)
             || identifier.Contains("claude", StringComparison.OrdinalIgnoreCase)
             || identifier.Contains("gpt", StringComparison.OrdinalIgnoreCase)) {
@@ -435,6 +498,25 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
         return "";
     }
 
+    /// <summary>
+    /// 지정된 속성에서 정수 값을 읽습니다.
+    /// </summary>
+    static int ReadInt(JsonElement element, string propertyName) {
+        if (!element.TryGetProperty(propertyName, out JsonElement property)) {
+            return 0;
+        }
+
+        if (property.ValueKind == JsonValueKind.Number && property.TryGetInt32(out int intValue)) {
+            return intValue;
+        }
+
+        if (property.ValueKind == JsonValueKind.String && int.TryParse(property.GetString(), out intValue)) {
+            return intValue;
+        }
+
+        return 0;
+    }
+
     [GeneratedRegex("--(?:extension_server_)?csrf_token(?:=|\\s+)(?:\\\"(?<quoted>[^\\\"]+)\\\"|(?<plain>[^\\s]+))", RegexOptions.IgnoreCase)]
     private static partial Regex CsrfTokenRegex();
 
@@ -466,7 +548,11 @@ public sealed partial class AntigravityProvider(AntigravityModelGroup modelGroup
 
     sealed record QuotaWindow(double Fraction, DateTimeOffset? ResetAt);
 
-    sealed record AntigravityProcess(int ProcessId, string CsrfToken);
+    sealed record AntigravityProcess(int ProcessId, string CsrfToken, int HttpsPort, int HttpPort);
+
+    sealed record DaemonInfo(int ProcessId, int HttpsPort, int HttpPort, string CsrfToken);
+
+    sealed record ServerEndpoint(string Scheme, int Port);
 
     [StructLayout(LayoutKind.Sequential)]
     struct TcpRowOwnerPid {

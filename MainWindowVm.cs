@@ -354,7 +354,6 @@ public class MainWindowVm:INotifyPropertyChanged {
         if (App.Settings.UseClaude) this._providerList.Add(new ClaudeProvider());
         if (App.Settings.UseAntigravityClaude) this._providerList.Add(new AntigravityProvider(AntigravityModelGroup.ClaudeGpt));
         if (App.Settings.UseAntigravityGemini) this._providerList.Add(new AntigravityProvider(AntigravityModelGroup.Gemini));
-        if (App.Settings.UseAntigravityFrontier) this._providerList.Add(new AntigravityProvider(AntigravityModelGroup.GeminiFrontier));
         if (App.Settings.UseOllamaCloud) this._providerList.Add(new OllamaCloudProvider());
         if (App.Settings.UseCommandCode) this._providerList.Add(new CommandCodeProvider());
 

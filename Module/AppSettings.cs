@@ -20,7 +20,6 @@ public sealed class AppSettings:INotifyPropertyChanged {
     public string ClaudeDesktopDataDirectory { get; set; } = "";
     public bool UseAntigravityClaude { get; set; }
     public bool UseAntigravityGemini { get; set; }
-    public bool UseAntigravityFrontier { get; set; }
     public bool UseOpenRouter { get; set; }
     public string OpenRouterApiKey { get; set; } = "";
     public bool UseNanoGpt { get; set; }
@@ -53,7 +52,6 @@ public static class AppSettingsStore {
     private const string UseAntigravityKey = "useAntigravity";
     const string UseAntigravityClaudeKey = "useAntigravityClaude";
     const string UseAntigravityGeminiKey = "useAntigravityGemini";
-    const string UseAntigravityFrontierKey = "useAntigravityFrontier";
     private const string UseOpenRouterKey = "useOpenRouter";
     private const string OpenRouterApiKeyKey = "OpenRouterApiKey";
     private const string UseNanoGptKey = "useNanoGpt";
@@ -104,7 +102,6 @@ public static class AppSettingsStore {
             ClaudeDesktopDataDirectory = ReadString(table, ClaudeDesktopDataDirectoryKey, ""),
             UseAntigravityClaude = ReadBool(table, UseAntigravityClaudeKey, ReadBool(table, UseAntigravityKey, false)),
             UseAntigravityGemini = ReadBool(table, UseAntigravityGeminiKey, ReadBool(table, UseAntigravityKey, false)),
-            UseAntigravityFrontier = ReadBool(table, UseAntigravityFrontierKey, ReadBool(table, UseAntigravityKey, false)),
             UseOpenRouter = ReadBool(table, UseOpenRouterKey, false),
             OpenRouterApiKey = ReadString(table, OpenRouterApiKeyKey, ""),
             UseNanoGpt = ReadBool(table, UseNanoGptKey, false),
@@ -139,7 +136,6 @@ public static class AppSettingsStore {
             [ClaudeDesktopDataDirectoryKey] = settings.ClaudeDesktopDataDirectory,
             [UseAntigravityClaudeKey] = settings.UseAntigravityClaude,
             [UseAntigravityGeminiKey] = settings.UseAntigravityGemini,
-            [UseAntigravityFrontierKey] = settings.UseAntigravityFrontier,
             [UseOpenRouterKey] = settings.UseOpenRouter,
             [OpenRouterApiKeyKey] = settings.OpenRouterApiKey,
             [UseNanoGptKey] = settings.UseNanoGpt,
