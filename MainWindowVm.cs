@@ -27,7 +27,10 @@ public class MainWindowVm:INotifyPropertyChanged {
     readonly DispatcherTimer _refreshTimer = new();
     readonly DispatcherTimer _countdownTimer = new();
     readonly List<ILlmProvider> _providerList = new();
+    readonly ResetNotificationService _notificationService = new();
+    readonly Dictionary<string, DateTimeOffset> _scheduledHourlyNotifications = new(StringComparer.Ordinal);
     DateTimeOffset? _shortResetAt;
+    DateTimeOffset? _hourlyResetAt;
     DateTimeOffset? _longResetAt;
     string? _usageProviderName;
     int _selectedProviderIndex;
@@ -70,13 +73,14 @@ public class MainWindowVm:INotifyPropertyChanged {
     public string HourlyRemainingTime { get; set; } = "";
     public string WeeklyRemainingTime { get; set; } = "";
     public double WindowWidth => string.IsNullOrEmpty(HourlyRemainingTime) && string.IsNullOrEmpty(WeeklyRemainingTime) ? 230 : 285;
-    public bool HasMultipleProviders => this._providerList.Count > 1;
+    public bool IsHourlyNotificationScheduled { get; set; }
+    public bool CanToggleHourlyNotification { get; set; }
+    public string HourlyNotificationToolTip { get; set; } = "hourly 초기화 알림 예약";
 
     public ICommand OpenSettingsCommand { get; }
     public ICommand OpenProviderQuotaCommand { get; }
     public ICommand ManualRefreshCommand { get; }
-    public ICommand PreviousProviderCommand { get; }
-    public ICommand NextProviderCommand { get; }
+    public ICommand ToggleHourlyNotificationCommand { get; }
     public ICommand SelectProviderCommand { get; }
     
     public MainWindowVm() {
@@ -89,11 +93,8 @@ public class MainWindowVm:INotifyPropertyChanged {
         ManualRefreshCommand = new Command(async void (_) => {
             await RefreshCreditAsync();
         });
-        PreviousProviderCommand = new Command(async void (_) => {
-            await ChangeProviderAsync(-1);
-        });
-        NextProviderCommand = new Command(async void (_) => {
-            await ChangeProviderAsync(1);
+        ToggleHourlyNotificationCommand = new Command(_ => {
+            ToggleHourlyNotification();
         });
         SelectProviderCommand = new Command(async void (parameter) => {
             if (parameter is ProviderListItem item) await SelectProviderAsync(item.Name);
@@ -117,6 +118,7 @@ public class MainWindowVm:INotifyPropertyChanged {
         this._refreshTimerEnabled = false;
         this._refreshTimer.Stop();
         this._countdownTimer.Stop();
+        this._notificationService.Dispose();
     }
 
     /// <summary>
@@ -125,6 +127,68 @@ public class MainWindowVm:INotifyPropertyChanged {
     void CountdownTimer_Tick(object? sender, EventArgs e) {
         UpdateRemainingTimes();
         UpdateRefreshProgress();
+        CheckScheduledHourlyNotifications();
+    }
+
+    /// <summary>
+    /// 현재 프로바이더의 hourly 초기화 알림을 예약하거나 예약을 취소합니다.
+    /// </summary>
+    void ToggleHourlyNotification() {
+        if (string.IsNullOrEmpty(ProviderName)) return;
+
+        if (this._scheduledHourlyNotifications.Remove(ProviderName)) {
+            UpdateHourlyNotificationState();
+            return;
+        }
+
+        if (this._hourlyResetAt is DateTimeOffset resetAt && resetAt > DateTimeOffset.UtcNow) {
+            this._scheduledHourlyNotifications[ProviderName] = resetAt;
+            UpdateHourlyNotificationState();
+        }
+    }
+
+    /// <summary>
+    /// 예약된 hourly 초기화 시각이 도래하면 윈도우 알림과 효과음을 실행합니다.
+    /// </summary>
+    void CheckScheduledHourlyNotifications() {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        List<string>? dueProviders = null;
+
+        foreach (var pair in this._scheduledHourlyNotifications) {
+            if (pair.Value <= now) {
+                dueProviders ??= new List<string>();
+                dueProviders.Add(pair.Key);
+            }
+        }
+
+        if (dueProviders is not null) {
+            foreach (string providerName in dueProviders) {
+                this._scheduledHourlyNotifications.Remove(providerName);
+                this._notificationService.ShowHourlyResetNotification(providerName);
+            }
+        }
+
+        UpdateHourlyNotificationState();
+    }
+
+    /// <summary>
+    /// 현재 프로바이더의 hourly 알림 예약 상태와 툴팁을 갱신합니다.
+    /// </summary>
+    void UpdateHourlyNotificationState() {
+        if (!string.IsNullOrEmpty(ProviderName) &&
+            this._scheduledHourlyNotifications.TryGetValue(ProviderName, out DateTimeOffset scheduledAt)) {
+            IsHourlyNotificationScheduled = true;
+            CanToggleHourlyNotification = true;
+            HourlyNotificationToolTip = $"알림 예약됨 ({scheduledAt.ToLocalTime():HH:mm}) - 클릭하여 취소";
+            return;
+        }
+
+        IsHourlyNotificationScheduled = false;
+        bool hasFutureReset = this._hourlyResetAt is DateTimeOffset resetAt && resetAt > DateTimeOffset.UtcNow;
+        CanToggleHourlyNotification = hasFutureReset;
+        HourlyNotificationToolTip = hasFutureReset
+            ? $"hourly 초기화 알림 예약 ({this._hourlyResetAt!.Value.ToLocalTime():HH:mm})"
+            : "예약 가능한 hourly 초기화 시간 없음";
     }
 
     /// <summary>
@@ -246,7 +310,9 @@ public class MainWindowVm:INotifyPropertyChanged {
             if (selectedProvider.HasShortQuota || selectedProvider.HasLongQuota) {
                 var quota = await selectedProvider.GetCurrentQuotaAsync();
                 this._shortResetAt = selectedProvider.HasShortQuota ? quota.ShortResetAt : quota.LongResetAt;
+                this._hourlyResetAt = selectedProvider.HasShortQuota ? quota.ShortResetAt : null;
                 this._longResetAt = selectedProvider.HasShortQuota && selectedProvider.HasLongQuota ? quota.LongResetAt : null;
+                UpdateHourlyNotificationState();
                 ThirdQuotaValue = selectedProvider.HasThirdQuota ? quota.Third : null;
                 ThirdQuotaMax = selectedProvider.HasThirdQuota ? quota.ThirdMax : null;
                 ThirdQuotaLabel = selectedProvider.HasThirdQuota ? selectedProvider.ThirdQuotaLabel : "";
@@ -298,15 +364,6 @@ public class MainWindowVm:INotifyPropertyChanged {
             if (this._refreshRequested) await RefreshCreditAsync();
             ScheduleNextRefresh();
         }
-    }
-
-    async Task ChangeProviderAsync(int direction) {
-        if (this._providerList.Count <= 1) return;
-
-        int currentIndex = this._providerList.FindIndex(provider => provider.Name == this._pendingProviderName);
-        if (currentIndex < 0) currentIndex = this._selectedProviderIndex;
-        int nextIndex = (currentIndex + direction + this._providerList.Count) % this._providerList.Count;
-        await SelectProviderAsync(this._providerList[nextIndex].Name);
     }
 
     /// <summary>
@@ -371,7 +428,11 @@ public class MainWindowVm:INotifyPropertyChanged {
             AvailableProviders.Add(new ProviderListItem(provider.Name));
         }
         UpdateProviderSelection();
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMultipleProviders)));
+
+        var activeNames = new HashSet<string>(this._providerList.Select(p => p.Name), StringComparer.Ordinal);
+        foreach (string scheduledProvider in this._scheduledHourlyNotifications.Keys.Where(name => !activeNames.Contains(name)).ToList()) {
+            this._scheduledHourlyNotifications.Remove(scheduledProvider);
+        }
 
         ProviderName = this._providerList.Count == 0
             ? ""
@@ -379,6 +440,7 @@ public class MainWindowVm:INotifyPropertyChanged {
         ProviderQuotaUrl = this._providerList.Count == 0
             ? ""
             : this._providerList[this._selectedProviderIndex].QuotaUrl;
+        UpdateHourlyNotificationState();
 
         if (this._providerList.Count > 0) {
             SaveSelectedProvider();
@@ -426,7 +488,9 @@ public class MainWindowVm:INotifyPropertyChanged {
         ThirdQuotaLabel = "";
         ThirdQuotaFormat = "{0:0.#}%";
         this._shortResetAt = null;
+        this._hourlyResetAt = null;
         this._longResetAt = null;
         UpdateRemainingTimes();
+        UpdateHourlyNotificationState();
     }
 }

@@ -41,25 +41,14 @@
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
-            <Style x:Key="HoverProviderButtonStyle"
+            <Style x:Key="HoverNotificationButtonStyle"
                    TargetType="{x:Type Button}"
-                   BasedOn="{StaticResource IconButton}">
-                <Setter Property="Visibility" Value="Hidden" />
-                <Setter Property="Foreground" Value="#FF353535" />
-                <Setter Property="FontSize" Value="10" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="HorizontalContentAlignment" Value="Center" />
-                <Setter Property="VerticalContentAlignment" Value="Center" />
+                   BasedOn="{StaticResource HoverSettingsButtonStyle}">
                 <Style.Triggers>
-                    <MultiDataTrigger>
-                        <MultiDataTrigger.Conditions>
-                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}"
-                                       Value="True" />
-                            <Condition Binding="{Binding HasMultipleProviders}"
-                                       Value="True" />
-                        </MultiDataTrigger.Conditions>
-                        <Setter Property="Visibility" Value="Visible" />
-                    </MultiDataTrigger>
+                    <DataTrigger Binding="{Binding IsHourlyNotificationScheduled}"
+                                 Value="True">
+                        <Setter Property="Background" Value="#FFFFF3CD" />
+                    </DataTrigger>
                 </Style.Triggers>
             </Style>
             <Style x:Key="ProviderNameButtonStyle"
@@ -100,30 +89,8 @@
                                       ItemsSource="{Binding AvailableProviders}"
                                       SelectionCommand="{Binding SelectProviderCommand}" />
             <DockPanel>
-                <StackPanel Margin="5,0,5,0" DockPanel.Dock="Left" VerticalAlignment="Center">
-                <Button Width="15"
-                        Height="15"
-                        Margin="0,0,0,1"
-                        Padding="0"
-                        MinWidth="0"
-                        Style="{StaticResource HoverProviderButtonStyle}"
-                        Command="{Binding PreviousProviderCommand}"
-                        ToolTip="이전 프로바이더">
-                    <Image Source="Assets/arrow-up.png" Width="10" Height="10" Stretch="Uniform" />
-                </Button>
-                <Button Width="15"
-                        Height="15"
-                        Margin="0,1,0,0"
-                        Padding="0"
-                        MinWidth="0"
-                        Style="{StaticResource HoverProviderButtonStyle}"
-                        Command="{Binding NextProviderCommand}"
-                        ToolTip="다음 프로바이더">
-                    <Image Source="Assets/arrow-down.png" Width="10" Height="10" Stretch="Uniform" />
-                </Button>
-                </StackPanel>
                 <StackPanel HorizontalAlignment="Stretch"
-                        Margin="0,0,5,0"
+                        Margin="8,0,5,0"
                         VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal"
                             HorizontalAlignment="Left"
@@ -216,8 +183,18 @@
                                    Margin="5,0,0,0"
                                    FontSize="9"
                                    FontWeight="SemiBold"
-                                   Foreground="#555555"
-                                   VerticalAlignment="Center" />
+                                   VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#555555" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHourlyNotificationScheduled}" Value="True">
+                                            <Setter Property="Foreground" Value="#D97706" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <Grid Grid.Column="1">
                             <Border
                                 VerticalAlignment="Center"
@@ -298,8 +275,18 @@
                                    Margin="5,0,0,0"
                                    FontSize="9"
                                    FontWeight="SemiBold"
-                                   Foreground="#555555"
-                                   VerticalAlignment="Center" />
+                                   VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#555555" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHourlyNotificationScheduled}" Value="True">
+                                            <Setter Property="Foreground" Value="#D97706" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <Grid Grid.Column="1">
                             <Border
                                 VerticalAlignment="Center"
@@ -366,6 +353,16 @@
                         VerticalAlignment="Center"
                         Margin="0,0,5,0"
                         Panel.ZIndex="5">
+                <Button Width="28"
+                        Height="28"
+                        Margin="0,0,2,0"
+                        Style="{StaticResource HoverNotificationButtonStyle}"
+                        Command="{Binding ToggleHourlyNotificationCommand}"
+                        IsEnabled="{Binding CanToggleHourlyNotification}"
+                        ToolTip="{Binding HourlyNotificationToolTip}"
+                        ToolTipService.ShowOnDisabled="True">
+                    <Image Source="Assets/notification.png" Width="18" Height="18" Stretch="Uniform" />
+                </Button>
                 <Button Width="28"
                         Height="28"
                         Margin="0,0,2,0"
