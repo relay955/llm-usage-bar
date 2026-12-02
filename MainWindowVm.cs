@@ -441,10 +441,6 @@ public class MainWindowVm:INotifyPropertyChanged {
             ? ""
             : this._providerList[this._selectedProviderIndex].QuotaUrl;
         UpdateHourlyNotificationState();
-
-        if (this._providerList.Count > 0) {
-            SaveSelectedProvider();
-        }
     }
 
     void OpenProviderQuotaUrl() {

@@ -216,7 +216,6 @@ public partial class MainWindow : Window {
     void OnClosed(object? sender, EventArgs e) {
         ProviderPicker.Close();
         _topmostTimer.Stop();
-        SaveWindowPosition();
         _vm.StopTimer();
     }
 }
