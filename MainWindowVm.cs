@@ -286,7 +286,6 @@ public class MainWindowVm:INotifyPropertyChanged {
         if (this._providerList.Count == 0) {
             this._refreshScheduledAt = null;
             UpdateRefreshProgress();
-            this._usageProviderName = null;
             ProviderName = "";
             ProviderQuotaUrl = "";
             ErrorMessage = "프로바이더 미사용";
@@ -306,7 +305,6 @@ public class MainWindowVm:INotifyPropertyChanged {
             ProviderQuotaUrl = selectedProvider.QuotaUrl;
             if (this._usageProviderName != selectedProvider.Name) {
                 InitializeUsageDisplay(selectedProvider);
-                this._usageProviderName = selectedProvider.Name;
             }
             if (selectedProvider.HasShortQuota || selectedProvider.HasLongQuota) {
                 var quota = await selectedProvider.GetCurrentQuotaAsync();
@@ -349,17 +347,19 @@ public class MainWindowVm:INotifyPropertyChanged {
                 CurrentMode = balance.Max > 0 ? UiMode.Balance : UiMode.BalanceWithoutMax;
                 UpdateAdaptiveRefreshInterval(selectedProvider.Name, null, null, null, balance.Remain);
             }
+            this._usageProviderName = selectedProvider.Name;
         } catch(Exception e) {
             if (e is ClaudeProvider.UsageRateLimitException) {
                 minimumIntervalMinutes = 8;
             } else {
                 this._adaptiveRefreshIntervalMinutes = 1;
             }
-            this._usageProviderName = null;
             ErrorMessage = e.Message;
-            CreditText = "-";
-            ClearUsageDisplay();
-            CurrentMode = UiMode.BalanceWithoutMax;
+            if (this._usageProviderName != ProviderName || CurrentMode == UiMode.BalanceWithoutMax) {
+                CreditText = "-";
+                ClearUsageDisplay();
+                CurrentMode = UiMode.BalanceWithoutMax;
+            }
         } finally {
             IsRefreshing = false;
             ScheduleNextRefresh(minimumIntervalMinutes);
@@ -476,6 +476,7 @@ public class MainWindowVm:INotifyPropertyChanged {
     }
 
     void ClearUsageDisplay() {
+        this._usageProviderName = null;
         MaxBalance = 0;
         BalanceRatio = 0;
         ShortQuotaLabel = "hourly";

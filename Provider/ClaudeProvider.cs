@@ -35,7 +35,6 @@ public sealed class ClaudeProvider(HttpClient? httpClient = null) : ILlmProvider
             using var request = new HttpRequestMessage(HttpMethod.Get, UsageEndpoint);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             request.Headers.Add("anthropic-beta", "oauth-2025-04-20");
-            request.Headers.UserAgent.ParseAdd("LLMUsageBar/1.0");
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
             using HttpResponseMessage response = await this._httpClient.SendAsync(request);
