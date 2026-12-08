@@ -92,9 +92,7 @@
                 <StackPanel HorizontalAlignment="Stretch"
                         Margin="8,0,5,0"
                         VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal"
-                            HorizontalAlignment="Left"
-                            Margin="0,0,0,1">
+                <DockPanel Margin="0,0,0,1">
                     <Button Style="{StaticResource ProviderNameButtonStyle}"
                             Command="{Binding OpenProviderQuotaCommand}"
                             ToolTip="{Binding ProviderQuotaUrl}">
@@ -103,8 +101,15 @@
                                    FontWeight="SemiBold"
                                    Foreground="#777777" />
                     </Button>
+                    <TextBlock Text="{Binding RefreshProgressText}"
+                               ToolTip="갱신 후 경과 시간 / 현재 갱신 주기 (분)"
+                               Margin="6,0,0,0"
+                               FontSize="9"
+                               FontWeight="SemiBold"
+                               Foreground="#777777" />
                     <TextBlock Text="{Binding StatusMessage}"
                                ToolTip="{Binding StatusToolTip}"
+                               TextTrimming="CharacterEllipsis"
                                Margin="6,0,0,0"
                                FontSize="9"
                                FontWeight="SemiBold">
@@ -122,13 +127,7 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <TextBlock Text="{Binding RefreshProgressText}"
-                               ToolTip="갱신 후 경과 시간 / 현재 갱신 주기 (분)"
-                               Margin="6,0,0,0"
-                               FontSize="9"
-                               FontWeight="SemiBold"
-                               Foreground="#777777" />
-                </StackPanel>
+                </DockPanel>
                 
                 <!-- balance provider - no max balance (single text) -->
                 <TextBlock FontSize="14"

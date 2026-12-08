@@ -234,9 +234,9 @@ public class MainWindowVm:INotifyPropertyChanged {
     }
 
     /// <summary>
-    /// 조회 완료 시점부터 다음 갱신을 예약하며 설정된 최대 주기를 넘지 않게 합니다.
+    /// 조회 완료 시점부터 설정과 최소 재시도 간격을 적용해 다음 갱신을 예약합니다.
     /// </summary>
-    void ScheduleNextRefresh() {
+    void ScheduleNextRefresh(int minimumIntervalMinutes = 1) {
         this._refreshTimer.Stop();
         if (!this._refreshTimerEnabled) return;
 
@@ -244,7 +244,7 @@ public class MainWindowVm:INotifyPropertyChanged {
         int intervalMinutes = App.Settings.UseAdaptiveRefresh
             ? Math.Min(this._adaptiveRefreshIntervalMinutes, maximumMinutes)
             : maximumMinutes;
-        this._refreshTimer.Interval = TimeSpan.FromMinutes(intervalMinutes);
+        this._refreshTimer.Interval = TimeSpan.FromMinutes(Math.Max(intervalMinutes, minimumIntervalMinutes));
         this._refreshScheduledAt = DateTimeOffset.UtcNow;
         UpdateRefreshProgress();
         this._refreshTimer.Start();
@@ -298,6 +298,7 @@ public class MainWindowVm:INotifyPropertyChanged {
 
         IsRefreshing = true;
         ErrorMessage = "";
+        int minimumIntervalMinutes = 1;
 
         try {
             var selectedProvider = this._providerList[this._selectedProviderIndex];
@@ -349,7 +350,11 @@ public class MainWindowVm:INotifyPropertyChanged {
                 UpdateAdaptiveRefreshInterval(selectedProvider.Name, null, null, null, balance.Remain);
             }
         } catch(Exception e) {
-            this._adaptiveRefreshIntervalMinutes = 1;
+            if (e is ClaudeProvider.UsageRateLimitException) {
+                minimumIntervalMinutes = 8;
+            } else {
+                this._adaptiveRefreshIntervalMinutes = 1;
+            }
             this._usageProviderName = null;
             ErrorMessage = e.Message;
             CreditText = "-";
@@ -357,12 +362,12 @@ public class MainWindowVm:INotifyPropertyChanged {
             CurrentMode = UiMode.BalanceWithoutMax;
         } finally {
             IsRefreshing = false;
+            ScheduleNextRefresh(minimumIntervalMinutes);
             if (this._pendingProviderName is string pendingProviderName) {
                 this._pendingProviderName = null;
                 await SelectProviderAsync(pendingProviderName);
             }
             if (this._refreshRequested) await RefreshCreditAsync();
-            ScheduleNextRefresh();
         }
     }
 

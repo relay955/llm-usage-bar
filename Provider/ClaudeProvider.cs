@@ -46,7 +46,7 @@ public sealed class ClaudeProvider(HttpClient? httpClient = null) : ILlmProvider
                 throw new InvalidOperationException("Claude usage access denied. Check your subscription and sign in again with Claude Desktop.");
             }
             if (response.StatusCode == HttpStatusCode.TooManyRequests) {
-                throw new InvalidOperationException("Claude usage rate limited. Try again later.");
+                throw new UsageRateLimitException();
             }
             if (!response.IsSuccessStatusCode) {
                 throw new InvalidOperationException($"Claude API error {(int)response.StatusCode}");
@@ -91,6 +91,9 @@ public sealed class ClaudeProvider(HttpClient? httpClient = null) : ILlmProvider
     }
 
     public sealed class ClaudeQuota : ILlmProvider.Quota;
+
+    internal sealed class UsageRateLimitException()
+        : InvalidOperationException("Claude usage rate limited. Try again later.");
 
     sealed class ClaudeUsageResponse {
         [JsonPropertyName("five_hour")]
