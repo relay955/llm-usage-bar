@@ -9,7 +9,7 @@ using Tomlyn.Model;
 namespace LLMUsageBar.Module;
 
 public sealed class AppSettings:INotifyPropertyChanged {
-    public const int DefaultAdaptiveRefreshMinimumMinutes = 1;
+    public const int DefaultAdaptiveRefreshMinimumMinutes = 4;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public int RefreshIntervalMinutes { get; set; } = 60;
