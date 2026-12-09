@@ -13,6 +13,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -31,7 +32,7 @@
                  VerticalContentAlignment="Center"
                  HorizontalContentAlignment="Right"
                  Padding="8,0"
-                 Text="{Binding PendingAppSettings.RefreshIntervalMinutes, UpdateSourceTrigger=PropertyChanged}" />
+                 Text="{Binding RefreshIntervalText, UpdateSourceTrigger=PropertyChanged}" />
 
         <TextBlock Grid.Column="2"
                    Text="분"
@@ -49,14 +50,39 @@
                   IsChecked="{Binding PendingAppSettings.UseAdaptiveRefresh, Mode=TwoWay}" />
 
         <TextBlock Grid.Row="2"
+                   Text="적응형 갱신 최소 간격"
+                   Margin="0,8,0,0"
+                   Foreground="#FFE8E8E8"
+                   FontSize="13"
+                   VerticalAlignment="Center" />
+
+        <TextBox Grid.Row="2"
+                 Grid.Column="1"
+                 Margin="0,8,0,0"
+                 Height="30"
+                 VerticalContentAlignment="Center"
+                 HorizontalContentAlignment="Right"
+                 Padding="8,0"
+                 AutomationProperties.Name="적응형 갱신 최소 간격(분)"
+                 Text="{Binding AdaptiveRefreshMinimumText, UpdateSourceTrigger=PropertyChanged}" />
+
+        <TextBlock Grid.Row="2"
+                   Grid.Column="2"
+                   Text="분"
+                   Margin="8,8,0,0"
+                   Foreground="#FFE8E8E8"
+                   FontSize="13"
+                   VerticalAlignment="Center" />
+
+        <TextBlock Grid.Row="3"
                    Grid.ColumnSpan="3"
                    Margin="0,8,0,0"
-                   Text="사용량이 변경되었다면 1분 뒤 갱신합니다. 차이가 없으면 이후 간격을 두 배씩 늘리며, 최대 자동갱신 주기까지 증가합니다."
+                   Text="적응형 갱신을 켜면 사용량이 바뀔 때 최소 간격으로 돌아갑니다. 사용량이 같으면 자동갱신 주기까지 간격을 두 배씩 늘립니다."
                    TextWrapping="Wrap"
                    Foreground="#FF9CA3AF"
                    FontSize="12" />
 
-        <CheckBox Grid.Row="3"
+        <CheckBox Grid.Row="4"
                   Grid.ColumnSpan="3"
                   Margin="0,20,0,0"
                   Content="프로그램 시작시 자동실행"
@@ -64,7 +90,7 @@
                   FontSize="13"
                   IsChecked="{Binding PendingAppSettings.RunAtStartup, Mode=TwoWay}" />
 
-        <CheckBox Grid.Row="4"
+        <CheckBox Grid.Row="5"
                   Grid.ColumnSpan="3"
                   Margin="0,20,0,0"
                   Content="전체화면 창이 있을 때 숨기기"

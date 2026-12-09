@@ -13,6 +13,8 @@ public class SettingsVm:INotifyPropertyChanged {
 
     public int SelectedTabIndex { get; set; }
     public AppSettings PendingAppSettings { get; set; }
+    public string RefreshIntervalText { get; set; }
+    public string AdaptiveRefreshMinimumText { get; set; }
     public string CommandCodeMonthlyMaxCreditsText { get; set; }
     public string ValidationMessage { get; set; } = "";
 
@@ -21,6 +23,8 @@ public class SettingsVm:INotifyPropertyChanged {
 
     public SettingsVm() {
         PendingAppSettings = AppSettingsStore.Load();
+        RefreshIntervalText = PendingAppSettings.RefreshIntervalMinutes.ToString();
+        AdaptiveRefreshMinimumText = PendingAppSettings.AdaptiveRefreshMinimumMinutes.ToString();
         CommandCodeMonthlyMaxCreditsText = PendingAppSettings.CommandCodeMonthlyMaxCredits.ToString();
 
         SaveCommand = new Command(OnSave);
@@ -28,8 +32,16 @@ public class SettingsVm:INotifyPropertyChanged {
     }
 
     void OnSave(object parameter) {
-        if(PendingAppSettings.RefreshIntervalMinutes <= 0) {
-            ValidationMessage = "자동갱신 주기는 1 이상의 숫자로 입력해주세요.";
+        if (!int.TryParse(RefreshIntervalText, out int refreshInterval) || refreshInterval < 1) {
+            ValidationMessage = "자동갱신 주기는 1 이상의 정수로 입력해주세요.";
+            return;
+        }
+        if (!int.TryParse(AdaptiveRefreshMinimumText, out int adaptiveRefreshMinimum) || adaptiveRefreshMinimum < 1) {
+            ValidationMessage = "적응형 갱신 최소 간격은 1 이상의 정수로 입력해주세요.";
+            return;
+        }
+        if (PendingAppSettings.UseAdaptiveRefresh && adaptiveRefreshMinimum > refreshInterval) {
+            ValidationMessage = "적응형 갱신 최소 간격은 자동갱신 주기 이하여야 합니다.";
             return;
         }
 
@@ -40,6 +52,8 @@ public class SettingsVm:INotifyPropertyChanged {
             ValidationMessage = "Command Code 월간 최대 크레딧은 0 이상의 숫자로 입력해주세요.";
             return;
         }
+        PendingAppSettings.RefreshIntervalMinutes = refreshInterval;
+        PendingAppSettings.AdaptiveRefreshMinimumMinutes = adaptiveRefreshMinimum;
         PendingAppSettings.CommandCodeMonthlyMaxCredits = monthlyMaxCredits;
 
         try {

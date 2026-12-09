@@ -37,9 +37,12 @@ public class MainWindowVm:INotifyPropertyChanged {
     string? _pendingProviderName;
     bool _refreshRequested;
     bool _refreshTimerEnabled;
-    int _adaptiveRefreshIntervalMinutes = 1;
+    int _adaptiveRefreshIntervalMinutes;
     DateTimeOffset? _refreshScheduledAt;
     (string ProviderName, double? Short, double? Long, double? Third, double? Balance)? _lastUsage;
+
+    static int MaximumRefreshIntervalMinutes => Math.Max(1, App.Settings.RefreshIntervalMinutes);
+    static int MinimumAdaptiveRefreshIntervalMinutes => Math.Clamp(App.Settings.AdaptiveRefreshMinimumMinutes, 1, MaximumRefreshIntervalMinutes);
 
     public ObservableCollection<ProviderListItem> AvailableProviders { get; } = new();
 
@@ -226,7 +229,7 @@ public class MainWindowVm:INotifyPropertyChanged {
     /// </summary>
     void ConfigureRefreshTimer() {
         this._refreshTimerEnabled = true;
-        this._adaptiveRefreshIntervalMinutes = 1;
+        this._adaptiveRefreshIntervalMinutes = MinimumAdaptiveRefreshIntervalMinutes;
         this._lastUsage = null;
         this._refreshTimer.Tick -= RefreshTimer_Tick;
         this._refreshTimer.Tick += RefreshTimer_Tick;
@@ -236,28 +239,27 @@ public class MainWindowVm:INotifyPropertyChanged {
     /// <summary>
     /// 조회 완료 시점부터 설정과 최소 재시도 간격을 적용해 다음 갱신을 예약합니다.
     /// </summary>
-    void ScheduleNextRefresh(int minimumIntervalMinutes = 1) {
+    void ScheduleNextRefresh(int minimumRetryMinutes = 1) {
         this._refreshTimer.Stop();
         if (!this._refreshTimerEnabled) return;
 
-        int maximumMinutes = Math.Max(1, App.Settings.RefreshIntervalMinutes);
         int intervalMinutes = App.Settings.UseAdaptiveRefresh
-            ? Math.Min(this._adaptiveRefreshIntervalMinutes, maximumMinutes)
-            : maximumMinutes;
-        this._refreshTimer.Interval = TimeSpan.FromMinutes(Math.Max(intervalMinutes, minimumIntervalMinutes));
+            ? Math.Clamp(this._adaptiveRefreshIntervalMinutes, MinimumAdaptiveRefreshIntervalMinutes, MaximumRefreshIntervalMinutes)
+            : MaximumRefreshIntervalMinutes;
+        this._refreshTimer.Interval = TimeSpan.FromMinutes(Math.Max(intervalMinutes, minimumRetryMinutes));
         this._refreshScheduledAt = DateTimeOffset.UtcNow;
         UpdateRefreshProgress();
         this._refreshTimer.Start();
     }
 
     /// <summary>
-    /// 원본 사용량이 바뀌면 1분으로 되돌리고 같으면 최대 주기까지 간격을 두 배로 늘립니다.
+    /// 원본 사용량이 바뀌면 최소 간격으로 되돌리고 같으면 최대 주기까지 간격을 두 배로 늘립니다.
     /// </summary>
     void UpdateAdaptiveRefreshInterval(string providerName, double? shortUsage, double? longUsage, double? thirdUsage, double? balance) {
         var usage = (ProviderName: providerName, Short: shortUsage, Long: longUsage, Third: thirdUsage, Balance: balance);
         this._adaptiveRefreshIntervalMinutes = this._lastUsage.HasValue && this._lastUsage.Value.Equals(usage)
-            ? (int)Math.Min((long)this._adaptiveRefreshIntervalMinutes * 2, Math.Max(1, App.Settings.RefreshIntervalMinutes))
-            : 1;
+            ? (int)Math.Min((long)this._adaptiveRefreshIntervalMinutes * 2, MaximumRefreshIntervalMinutes)
+            : MinimumAdaptiveRefreshIntervalMinutes;
         this._lastUsage = usage;
     }
 
@@ -297,7 +299,7 @@ public class MainWindowVm:INotifyPropertyChanged {
 
         IsRefreshing = true;
         ErrorMessage = "";
-        int minimumIntervalMinutes = 1;
+        int minimumRetryMinutes = 1;
 
         try {
             var selectedProvider = this._providerList[this._selectedProviderIndex];
@@ -350,9 +352,9 @@ public class MainWindowVm:INotifyPropertyChanged {
             this._usageProviderName = selectedProvider.Name;
         } catch(Exception e) {
             if (e is ClaudeProvider.UsageRateLimitException) {
-                minimumIntervalMinutes = 8;
+                minimumRetryMinutes = 8;
             } else {
-                this._adaptiveRefreshIntervalMinutes = 1;
+                this._adaptiveRefreshIntervalMinutes = MinimumAdaptiveRefreshIntervalMinutes;
             }
             ErrorMessage = e.Message;
             if (this._usageProviderName != ProviderName || CurrentMode == UiMode.BalanceWithoutMax) {
@@ -362,7 +364,7 @@ public class MainWindowVm:INotifyPropertyChanged {
             }
         } finally {
             IsRefreshing = false;
-            ScheduleNextRefresh(minimumIntervalMinutes);
+            ScheduleNextRefresh(minimumRetryMinutes);
             if (this._pendingProviderName is string pendingProviderName) {
                 this._pendingProviderName = null;
                 await SelectProviderAsync(pendingProviderName);
